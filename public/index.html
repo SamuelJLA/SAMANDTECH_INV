@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SAMANDTECH ITAM</title>
+  <link rel="shortcut icon" href="#">
+
+  <!-- Configuración de Tailwind para activar modo oscuro por clase -->
+  <script>
+    tailwind = {
+      darkMode: 'class',
+      theme: {
+        extend: {}
+      }
+    }
+  </script>
+
+  <!-- CSS y Librerías Externas -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css">
+
+  <!-- React 18 & Babel Standalone -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Lector de Códigos QR y de Barras -->
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+  <!-- Socket.io Cliente + Inicialización Global -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    if (typeof io !== 'undefined') {
+      window.socket = io();
+      window.socket.on('INVENTARIO_ACTUALIZADO', function(data) {
+        window.dispatchEvent(new CustomEvent('inventario_actualizado_event', { detail: data }));
+      });
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 transition-colors duration-300">
+
+  <div id="root"></div>
+
+  <!-- 1. Utilidades Base -->
+  <script type="text/babel" src="/js/utils/api.js"></script>
+  <script type="text/babel" src="/js/components/logger.js"></script>
+  <script type="text/babel" src="/js/config/tiposActivos.js"></script>
+
+  <!-- 2. Componentes y Modales -->
+  <script type="text/babel" src="/js/components/StatusBadge.js"></script>
+  <script type="text/babel" src="/js/components/TablaConsumiblesAgrupada.js"></script>
+  <script type="text/babel" src="/js/components/ModalConsumibles.js"></script>
+  <script type="text/babel" src="/js/components/RegistroWhatsappTab.js"></script>
+  <script type="text/babel" src="/js/components/ModalesBasicos.js"></script>
+  <script type="text/babel" src="/js/components/ModalDetallePuesto.js"></script>
+  <script type="text/babel" src="/js/components/CroquisTab.js"></script>
+  <script type="text/babel" src="/js/components/ModalHardware360.js"></script>
+  <script type="text/babel" src="/js/components/ModalNuevoActivo.js"></script>
+  <script type="text/babel" src="/js/components/ModalDepartamentos.js"></script>
+  <script type="text/babel" src="/js/components/ModalNuevoUsuario.js"></script>
+  <script type="text/babel" src="/js/components/LoginView.js"></script>
+  <script type="text/babel" src="/js/components/ModalBitacoraActivo.js"></script>
+  <script type="text/babel" src="/js/components/ModalPapeleraRetencion.js"></script>
+  <script type="text/babel" src="/js/components/HardwareTab.js"></script>
+  <script type="text/babel" src="/js/components/ConsumiblesTab.js"></script>
+  <script type="text/babel" src="/js/components/ModalConfiguracion.js"></script>
+  <script type="text/babel" src="/js/components/ModalTransferirEstacion.js"></script>
+  <script type="text/babel" src="/js/components/UsuariosTab.js"></script>
+
+  <!-- 3. Aplicación Principal -->
+  <script type="text/babel" src="/js/app.js"></script>
+
+</body>
+</html>

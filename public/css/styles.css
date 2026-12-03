@@ -1,0 +1,179 @@
+/* public/css/styles.css */
+
+body { font-family: 'Plus Jakarta Sans', sans-serif; }
+.code-font { font-family: 'JetBrains Mono', monospace; }
+
+/* LIENZO CAD DE CONSTRUCCIÓN - MODO OSCURO (PREDETERMINADO) */
+.croquis-container {
+  background-color: #0b0f17 !important;
+  background-image: 
+    radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.03) 0%, transparent 80%),
+    linear-gradient(rgba(30, 41, 59, 0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 41, 59, 0.4) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 20px 20px, 20px 20px !important;
+  transition: background-color 0.3s ease;
+}
+
+/* LIENZO CAD DE CONSTRUCCIÓN - MODO CLARO */
+html.light .croquis-container,
+body.light .croquis-container {
+  background-color: #f1f5f9 !important;
+  background-image: 
+    radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.05) 0%, transparent 80%),
+    linear-gradient(rgba(203, 213, 225, 0.6) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(203, 213, 225, 0.6) 1px, transparent 1px) !important;
+}
+
+/* MUROS ARQUITECTÓNICOS DINÁMICOS */
+.muro-blueprint {
+  stroke: #334155;
+  stroke-width: 8px;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+  transition: stroke 0.2s ease;
+}
+
+html.light .muro-blueprint,
+body.light .muro-blueprint {
+  stroke: #64748b;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15));
+}
+
+.muro-blueprint:hover {
+  stroke: #38bdf8;
+  cursor: pointer;
+}
+
+/* GUÍA DE TRAZO EN VIVO CUANDO CONSTRUYES PARED */
+.linea-guia-pared {
+  stroke: #34d399;
+  stroke-width: 6px;
+  stroke-dasharray: 6;
+  animation: dash 1s linear infinite;
+}
+
+@keyframes dash {
+  to { stroke-dashoffset: -12; }
+}
+
+/* ===================================================================
+   MODO CLARO MATE Y OPACO (SLATE LIGHT THEME)
+   =================================================================== */
+
+body.light,
+html.light {
+  background-color: #e2e8f0 !important; /* Gris base mate descanso visual */
+  color: #1e293b !important; /* Texto principal azul oscuro Slate */
+}
+
+/* Fondo principal de la ventana y viewport */
+body.light #root > div,
+html.light .bg-slate-950 {
+  background-color: #e2e8f0 !important;
+}
+
+/* Sidebar lateral y Header superior */
+html.light aside,
+html.light header,
+html.light .bg-slate-900 {
+  background-color: #f1f5f9 !important; /* Gris suave en paneles */
+  color: #1e293b !important;
+}
+
+/* Opacidades de fondo (Paneles secundarios y dropdowns) */
+html.light .bg-slate-900\/80,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/95 {
+  background-color: rgba(241, 245, 249, 0.92) !important;
+}
+
+/* Bordes suaves de contraste */
+html.light .border-slate-800,
+html.light .border-slate-800\/60,
+html.light .border-slate-800\/80,
+html.light .border-slate-700,
+html.light .border-slate-700\/80 {
+  border-color: #cbd5e1 !important; /* Slate 300 */
+}
+
+/* Textos adaptados para alta legibilidad sin encandilar */
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #0f172a !important; /* Slate 900 casi negro */
+}
+
+html.light .text-slate-300,
+html.light .text-slate-400 {
+  color: #334155 !important; /* Slate 700 */
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important; /* Slate 500 */
+}
+
+/* Campos de entrada (Inputs, Selects y Buscadores) */
+html.light input,
+html.light select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+html.light input::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Botones con estilo oscuro invertido a Slate intermedio */
+html.light .bg-slate-800 {
+  background-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-slate-800:hover {
+  background-color: #94a3b8 !important;
+}
+
+/* LIENZO CAD CROQUIS EN MODO CLARO MATE */
+html.light .croquis-container {
+  background-color: #cbd5e1 !important;
+  background-image: 
+    radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.08) 0%, transparent 80%),
+    linear-gradient(rgba(148, 163, 184, 0.6) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.6) 1px, transparent 1px) !important;
+}
+
+html.light .muro-blueprint {
+  stroke: #475569 !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
+}
+
+/* ===================================================================
+   AJUSTE ESPECÍFICO PARA TABLA CONSUMIBLES / ACCORDEÓN (MODO CLARO)
+   =================================================================== */
+
+/* Filas exteriores del acordeón de categorías globales */
+html.light .divide-y > div,
+html.light .divide-y > div > div,
+html.light [class*="bg-slate-900"],
+html.light [class*="bg-slate-950"] {
+  background-color: #f1f5f9 !important; /* Gris Slate claro y suave */
+  color: #0f172a !important;
+}
+
+/* Encabezados y textos dentro de las filas oscuras del acordeón */
+html.light [class*="bg-slate-900"] span,
+html.light [class*="bg-slate-950"] span,
+html.light [class*="bg-slate-900"] td,
+html.light [class*="bg-slate-950"] td {
+  color: #1e293b !important;
+}
+
+/* Ajuste de bordes de separación */
+html.light [class*="border-slate-800"],
+html.light [class*="border-slate-700"] {
+  border-color: #cbd5e1 !important;
+}

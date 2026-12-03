@@ -1,0 +1,9 @@
+node_modules/
+.env
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+logs/
+*.log
+.DS_Store
