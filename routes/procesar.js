@@ -1,19 +1,14 @@
-// routes/procesar.js
-
 const express = require('express');
 const router = express.Router();
-const { dbInventario, dbAuditoria } = require('../database');
+const { supabase } = require('../database');
+const { registrarLogSistema, registrarTrazabilidadActivo } = require('../util/logger');
 
-// POST /api/procesar
-router.post('/procesar', (req, res) => {
+router.post('/procesar', async (req, res) => {
   const d = req.body;
 
   try {
-    const hoyDate = new Date();
-    const hoy = `${String(hoyDate.getDate()).padStart(2, '0')}/${String(hoyDate.getMonth() + 1).padStart(2, '0')}/${hoyDate.getFullYear()}`;
-
-    // Captura estricta del ejecutor (evitando que caiga en 'Sistema')
-    const ejecutor = d.ejecutado_por || req.headers['x-user-name'] || req.currentUserName || 'Samuel López';
+    const ejecutor = d.ejecutado_por || req.currentUserName || 'Sistema';
+    const companyId = d.company_id || req.currentCompanyId || null;
 
     if (d.codigo_activo && !d.items) {
       const codigoActivo = d.codigo_activo.trim().toUpperCase();
@@ -26,183 +21,108 @@ router.post('/procesar', (req, res) => {
 
       let nombreUsuarioTarget = 'Sin Asignación';
       if (usuarioId) {
-        const uRow = dbInventario.prepare('SELECT nombre_completo FROM usuarios WHERE id = ?').get(usuarioId);
-        if (uRow) nombreUsuarioTarget = uRow.nombre_completo;
+        const { data: uRow } = await supabase.from('profiles').select('full_name').eq('id', usuarioId).single();
+        if (uRow) nombreUsuarioTarget = uRow.full_name;
       }
 
       let codigoPuestoTarget = null;
       if (puestoId) {
-        const pRow = dbInventario.prepare('SELECT codigo_puesto FROM puestos_croquis WHERE id = ?').get(puestoId);
+        const { data: pRow } = await supabase.from('croquis_puestos').select('codigo_puesto').eq('id', puestoId).single();
         if (pRow) codigoPuestoTarget = pRow.codigo_puesto;
       }
 
-      const transaccion = dbInventario.transaction(() => {
-        // ---------------------------------------------------------------------
-        // REEMPLAZO
-        // ---------------------------------------------------------------------
-        if (tipoMovimiento === 'REEMPLAZO') {
-          let estadoSaliente = 'En Stock';
-          if (destinoSaliente === 'MANTENIMIENTO') estadoSaliente = 'En Mantenimiento';
-          if (destinoSaliente === 'BAJA') estadoSaliente = 'Baja';
+      const buscarActivo = async (codigo) => {
+        let query = supabase.from('assets').select('*').or(`codigo_activo.ilike.${codigo},serial_number.ilike.${codigo}`).limit(1);
+        if (companyId) query = query.eq('company_id', companyId);
+        const { data } = await query;
+        return data && data.length > 0 ? data[0] : null;
+      };
 
-          const equipoSaliente = dbInventario.prepare(`
-            SELECT * FROM activos_hardware WHERE UPPER(codigo_activo) = ? OR UPPER(serial) = ?
-          `).get(codigoActivo, codigoActivo);
+      if (tipoMovimiento === 'REEMPLAZO') {
+        let estadoSaliente = 'En Stock';
+        if (destinoSaliente === 'MANTENIMIENTO') estadoSaliente = 'En Mantenimiento';
+        if (destinoSaliente === 'BAJA') estadoSaliente = 'Baja';
 
-          if (equipoSaliente) {
-            dbInventario.prepare(`
-              UPDATE activos_hardware 
-              SET estado = ?, usuario_id = NULL, puesto_id = NULL, observaciones = ? 
-              WHERE id = ?
-            `).run(estadoSaliente, `Retirado por Reemplazo. ${observaciones}`, equipoSaliente.id);
+        const equipoSaliente = await buscarActivo(codigoActivo);
+        if (equipoSaliente) {
+          await supabase.from('assets').update({
+            status: estadoSaliente,
+            assigned_user_id: null,
+            puesto_id: null,
+            notes: `Retirado por Reemplazo. ${observaciones}`
+          }).eq('id', equipoSaliente.id);
 
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_hardware 
-              (hardware_id, hardware_codigo_snapshot, evento_tipo, origen_texto, destino_texto, ejecutado_por_nombre, motivo_observacion)
-              VALUES (?, ?, 'DESVINCULACION', ?, ?, ?, ?)
-            `).run(
-              equipoSaliente.id, 
-              equipoSaliente.codigo_activo, 
-              `Puesto ${codigoPuestoTarget || 'Estación'} / ${nombreUsuarioTarget}`, 
-              `Estado: ${estadoSaliente}`, 
-              ejecutor, 
-              `Reemplazado por equipo ${codigoActivoNuevo}. ${observaciones}`
-            );
-          }
-
-          const equipoNuevo = dbInventario.prepare(`
-            SELECT * FROM activos_hardware WHERE UPPER(codigo_activo) = ? OR UPPER(serial) = ?
-          `).get(codigoActivoNuevo, codigoActivoNuevo);
-
-          if (equipoNuevo) {
-            dbInventario.prepare(`
-              UPDATE activos_hardware 
-              SET estado = 'Asignado', usuario_id = ?, puesto_id = ?, observaciones = ? 
-              WHERE id = ?
-            `).run(usuarioId, puestoId, `Ingresado por Reemplazo. ${observaciones}`, equipoNuevo.id);
-
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_hardware 
-              (hardware_id, hardware_codigo_snapshot, evento_tipo, origen_texto, destino_texto, ejecutado_por_nombre, motivo_observacion)
-              VALUES (?, ?, 'ASIGNACION', 'Depósito / Stock', ?, ?, ?)
-            `).run(
-              equipoNuevo.id, 
-              equipoNuevo.codigo_activo, 
-              `Puesto ${codigoPuestoTarget || 'Estación'} / ${nombreUsuarioTarget}`, 
-              ejecutor, 
-              `Asignado por Reemplazo de ${codigoActivo}. ${observaciones}`
-            );
-          }
-
-          // Inserción en Bitácora con ejecutor real[cite: 18, 20]
-          dbAuditoria.prepare(`
-            INSERT INTO bitacora_inventario 
-            (accion, tipo_entidad, entidad_id, codigo_activo, descripcion, usuario_nombre_snapshot)
-            VALUES (?, 'HARDWARE', ?, ?, ?, ?)
-          `).run(
-            'REEMPLAZO', 
-            equipoNuevo ? equipoNuevo.id : null, 
-            codigoActivoNuevo, 
-            `Reemplazo: Saliente (${codigoActivo}) ➔ Entrante (${codigoActivoNuevo})`, 
-            ejecutor
+          await registrarTrazabilidadActivo(
+            equipoSaliente.id, equipoSaliente.codigo_activo || codigoActivo, 'DESVINCULACION',
+            `Estado: ${estadoSaliente}`, `Puesto ${codigoPuestoTarget || 'Estación'} / ${nombreUsuarioTarget}`,
+            ejecutor, `Reemplazado por equipo ${codigoActivoNuevo}. ${observaciones}`, companyId
           );
-
-          dbAuditoria.prepare(`
-            INSERT INTO historial_cambios (usuario, descripcion, serial, accion, tipo_movimiento, fecha, ejecutado_por) 
-            VALUES (?, ?, ?, 'REEMPLAZO', 'REEMPLAZO', ?, ?)
-          `).run(nombreUsuarioTarget, `Reemplazo de ${codigoActivo} por ${codigoActivoNuevo}`, codigoActivoNuevo, hoy, ejecutor);
-        } 
-        
-        // ---------------------------------------------------------------------
-        // ASIGNACIÓN
-        // ---------------------------------------------------------------------
-        else if (tipoMovimiento === 'ASIGNACION') {
-          const equipo = dbInventario.prepare(`
-            SELECT * FROM activos_hardware WHERE UPPER(codigo_activo) = ? OR UPPER(serial) = ?
-          `).get(codigoActivo, codigoActivo);
-
-          if (equipo) {
-            dbInventario.prepare(`
-              UPDATE activos_hardware 
-              SET estado = 'Asignado', usuario_id = ?, puesto_id = ?, observaciones = ? 
-              WHERE id = ?
-            `).run(usuarioId, puestoId, observaciones, equipo.id);
-
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_hardware 
-              (hardware_id, hardware_codigo_snapshot, evento_tipo, origen_texto, destino_texto, ejecutado_por_nombre, motivo_observacion)
-              VALUES (?, ?, 'ASIGNACION', 'Almacén / Stock', ?, ?, ?)
-            `).run(equipo.id, equipo.codigo_activo, `Puesto ${codigoPuestoTarget || 'N/A'} / ${nombreUsuarioTarget}`, ejecutor, observaciones || 'Asignación directa');
-
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_inventario 
-              (accion, tipo_entidad, entidad_id, codigo_activo, descripcion, usuario_nombre_snapshot)
-              VALUES ('ASIGNACION', 'HARDWARE', ?, ?, ?, ?)
-            `).run(equipo.id, equipo.codigo_activo, `Asignado a ${nombreUsuarioTarget}`, ejecutor);
-          }
-
-          dbAuditoria.prepare(`
-            INSERT INTO historial_cambios (usuario, descripcion, serial, accion, tipo_movimiento, fecha, ejecutado_por) 
-            VALUES (?, ?, ?, 'ASIGNADO', 'ASIGNACION', ?, ?)
-          `).run(nombreUsuarioTarget, `Asignado a ${nombreUsuarioTarget}`, codigoActivo, hoy, ejecutor);
-        } 
-        
-        // ---------------------------------------------------------------------
-        // INGRESO A STOCK
-        // ---------------------------------------------------------------------
-        else if (tipoMovimiento === 'INGRESO_STOCK') {
-          const equipo = dbInventario.prepare(`
-            SELECT * FROM activos_hardware WHERE UPPER(codigo_activo) = ? OR UPPER(serial) = ?
-          `).get(codigoActivo, codigoActivo);
-
-          if (equipo) {
-            dbInventario.prepare(`
-              UPDATE activos_hardware 
-              SET estado = 'En Stock', usuario_id = NULL, puesto_id = NULL, observaciones = ? 
-              WHERE id = ?
-            `).run(observaciones, equipo.id);
-
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_hardware 
-              (hardware_id, hardware_codigo_snapshot, evento_tipo, origen_texto, destino_texto, ejecutado_por_nombre, motivo_observacion)
-              VALUES (?, ?, 'DESVINCULACION', 'Estación de trabajo', 'Almacén / Stock', ?, ?)
-            `).run(equipo.id, equipo.codigo_activo, ejecutor, observaciones || 'Ingreso a Stock / Depósito');
-
-            dbAuditoria.prepare(`
-              INSERT INTO bitacora_inventario 
-              (accion, tipo_entidad, entidad_id, codigo_activo, descripcion, usuario_nombre_snapshot)
-              VALUES ('INGRESO_STOCK', 'HARDWARE', ?, ?, 'Ingresado a Stock / Depósito', ?)
-            `).run(equipo.id, equipo.codigo_activo, ejecutor);
-          }
-
-          dbAuditoria.prepare(`
-            INSERT INTO historial_cambios (usuario, descripcion, serial, accion, tipo_movimiento, fecha, ejecutado_por) 
-            VALUES (?, 'Ingreso a Stock', ?, 'STOCK', 'INGRESO_STOCK', ?, ?)
-          `).run(ejecutor, codigoActivo, hoy, ejecutor);
         }
 
-        if (puestoId && tipoMovimiento !== 'INGRESO_STOCK') {
-          dbInventario.prepare(`
-            UPDATE puestos_croquis 
-            SET estado = 'Ocupado', usuario_id = ? 
-            WHERE id = ?
-          `).run(usuarioId, puestoId);
+        const equipoNuevo = codigoActivoNuevo ? await buscarActivo(codigoActivoNuevo) : null;
+        if (equipoNuevo) {
+          await supabase.from('assets').update({
+            status: 'Asignado',
+            assigned_user_id: usuarioId,
+            puesto_id: puestoId,
+            notes: `Ingresado por Reemplazo. ${observaciones}`
+          }).eq('id', equipoNuevo.id);
+
+          await registrarTrazabilidadActivo(
+            equipoNuevo.id, equipoNuevo.codigo_activo || codigoActivoNuevo, 'ASIGNACION',
+            `Puesto ${codigoPuestoTarget || 'Estación'} / ${nombreUsuarioTarget}`, 'Depósito / Stock',
+            ejecutor, `Asignado por Reemplazo de ${codigoActivo}. ${observaciones}`, companyId
+          );
         }
-      });
 
-      transaccion();
+        await registrarLogSistema(ejecutor, req.currentUserRol, 'HARDWARE', 'REEMPLAZO', `Reemplazo: ${codigoActivo} -> ${codigoActivoNuevo}`, req.ip, companyId);
+      } else if (tipoMovimiento === 'ASIGNACION') {
+        const equipo = await buscarActivo(codigoActivo);
+        if (equipo) {
+          await supabase.from('assets').update({
+            status: 'Asignado',
+            assigned_user_id: usuarioId,
+            puesto_id: puestoId,
+            notes: observaciones
+          }).eq('id', equipo.id);
 
-      return res.status(200).json({ 
-        ok: true, 
-        message: 'Movimiento y bitácora registrados correctamente.' 
-      });
+          await registrarTrazabilidadActivo(
+            equipo.id, equipo.codigo_activo || codigoActivo, 'ASIGNACION',
+            `Puesto ${codigoPuestoTarget || 'N/A'} / ${nombreUsuarioTarget}`, 'Almacén / Stock',
+            ejecutor, observaciones || 'Asignación directa', companyId
+          );
+          await registrarLogSistema(ejecutor, req.currentUserRol, 'HARDWARE', 'ASIGNACION', `Asignado ${codigoActivo} a ${nombreUsuarioTarget}`, req.ip, companyId);
+        }
+      } else if (tipoMovimiento === 'INGRESO_STOCK') {
+        const equipo = await buscarActivo(codigoActivo);
+        if (equipo) {
+          await supabase.from('assets').update({
+            status: 'En Stock',
+            assigned_user_id: null,
+            puesto_id: null,
+            notes: observaciones
+          }).eq('id', equipo.id);
+
+          await registrarTrazabilidadActivo(
+            equipo.id, equipo.codigo_activo || codigoActivo, 'DESVINCULACION',
+            'Almacén / Stock', 'Estación de trabajo',
+            ejecutor, observaciones || 'Ingreso a Stock / Depósito', companyId
+          );
+          await registrarLogSistema(ejecutor, req.currentUserRol, 'HARDWARE', 'INGRESO_STOCK', `Ingresó ${codigoActivo} a Stock`, req.ip, companyId);
+        }
+      }
+
+      if (puestoId && tipoMovimiento !== 'INGRESO_STOCK') {
+        await supabase.from('croquis_puestos').update({ estado: 'Ocupado', usuario_id: usuarioId }).eq('id', puestoId);
+      }
+
+      return res.status(200).json({ ok: true, message: 'Movimiento y bitácora registrados correctamente en Supabase.' });
     }
 
     return res.status(200).json({ ok: true });
-
   } catch (error) {
-    console.error("Error en procesar.js:", error);
-    res.status(500).json({ ok: false, error: "Error en BD: " + error.message });
+    console.error('Error en procesar.js:', error);
+    res.status(500).json({ ok: false, error: 'Error en Supabase: ' + error.message });
   }
 });
 

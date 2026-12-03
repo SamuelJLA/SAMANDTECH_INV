@@ -1,68 +1,42 @@
-const { dbAuditoria } = require('../database');
+const { supabase } = require('../database');
 
-// util/logger.js
-
-const registrarLogSistema = (usuarioNombre, rol, modulo, accion, descripcion, reqInfo = null) => {
+const registrarLogSistema = async (usuarioNombre, rol, modulo, accion, descripcion, reqInfo = null, companyId = null, usuarioId = null) => {
   try {
     let ip = '0.0.0.0';
-    let userAgent = 'Desconocido';
-
     if (reqInfo) {
-      if (typeof reqInfo === 'string') {
-        ip = reqInfo;
-      } else if (reqInfo.ip) {
-        ip = reqInfo.ip;
-        userAgent = reqInfo.userAgent || 'Desconocido';
-      }
+      ip = typeof reqInfo === 'string' ? reqInfo : (reqInfo.ip || '0.0.0.0');
     }
 
-    const nombreLimpio = usuarioNombre || 'Sistema';
-    const rolLimpio = rol || 'AUDITOR';
-    const detalleLimpio = descripcion || 'Evento registrado';
-
-    const stmt = dbAuditoria.prepare(`
-      INSERT INTO logs_sistema (
-        usuario_nombre,
-        usuario_nombre_snapshot, 
-        rol,
-        categoria, 
-        subcategoria, 
-        modulo,
-        accion,
-        descripcion,
-        detalles, 
-        ip_origen, 
-        user_agent
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    stmt.run(
-      nombreLimpio,                // usuario_nombre
-      nombreLimpio,                // usuario_nombre_snapshot
-      rolLimpio,                   // rol
-      modulo || 'GENERAL',         // categoria
-      accion || 'EVENTO',          // subcategoria
-      modulo || 'GENERAL',         // modulo
-      accion || 'EVENTO',          // accion
-      detalleLimpio,               // descripcion (Satisface restricción NOT NULL)
-      detalleLimpio,               // detalles
-      ip,                          // ip_origen
-      userAgent                    // user_agent
-    );
+    await supabase.from('logs_sistema').insert([{
+      company_id: companyId || null,
+      usuario_id: usuarioId || null,
+      usuario_nombre: usuarioNombre || 'Sistema',
+      rol: rol || 'AUDITOR',
+      modulo: modulo || 'GENERAL',
+      accion: accion || 'EVENTO',
+      descripcion: descripcion || 'Evento registrado',
+      detalles: { detalle: descripcion || 'Evento registrado' },
+      ip_address: ip
+    }]);
   } catch (err) {
-    console.error("Error guardando log de sistema:", err.message);
+    console.error('Error guardando log de sistema:', err.message);
   }
 };
 
-function registrarTrazabilidadActivo(hardwareId, codigoActivo, tipoEvento, usuarioAsignado, puestoCodigo, realizadoPor, detalles) {
+async function registrarTrazabilidadActivo(hardwareId, codigoActivo, tipoEvento, usuarioAsignado, puestoCodigo, realizadoPor, detalles, companyId = null) {
   try {
-    const stmt = dbAuditoria.prepare(`
-      INSERT INTO historial_activos (hardware_id, codigo_activo, tipo_evento, usuario_asignado, puesto_codigo, realizado_por, detalles)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-    stmt.run(hardwareId, codigoActivo, tipoEvento, usuarioAsignado || 'N/A', puestoCodigo || 'N/A', realizadoPor, detalles || '');
+    await supabase.from('asset_history').insert([{
+      company_id: companyId || null,
+      asset_id: hardwareId,
+      hardware_codigo_snapshot: codigoActivo,
+      event_type: tipoEvento,
+      origen_texto: puestoCodigo || 'N/A',
+      destino_texto: usuarioAsignado || 'N/A',
+      ejecutado_por_nombre: realizadoPor,
+      description: detalles || ''
+    }]);
   } catch (err) {
-    console.error("❌ Error guardando trazabilidad de activo:", err.message);
+    console.error('Error guardando trazabilidad de activo:', err.message);
   }
 }
 
