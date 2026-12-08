@@ -9,20 +9,25 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
   croquisPuestos = [], 
   departamentosList = [], 
   svgContent = '',
+  empresaConfig = { usar_almacen: false, ubicacion_stock_default: 'Almacén Principal' },
   loadAllData 
 }) {
+  const usaAlmacen = Boolean(empresaConfig?.usar_almacen);
+  const ubicacionDefault = empresaConfig?.ubicacion_stock_default || 'Almacén Principal';
+
   const listaTiposConfig = window.CONFIG_TIPOS_ACTIVOS || [];
   const tipoInicial = listaTiposConfig.length > 0 ? listaTiposConfig[0].nombre : 'Laptop';
 
-  const [mode, setMode] = useState('individual'); // 'individual' o 'lote'
+  const [mode, setMode] = useState('individual');
   const [tipo, setTipo] = useState(tipoInicial);
   const [codigoActivo, setCodigoActivo] = useState('');
   const [marca, setMarca] = useState('');
   const [modelo, setModelo] = useState('');
   const [serial, setSerial] = useState('');
   const [hostname, setHostname] = useState('');
-  const [estado, setEstado] = useState('En Stock');
-  const [depositoStock, setDepositoStock] = useState('Depósito Principal (Piso 4)'); // Piso 4 o Piso 3
+  // Si la empresa NO usa almacén/depósito, arranca directamente en 'Asignado'
+  const [estado, setEstado] = useState(usaAlmacen ? 'En Stock' : 'Asignado');
+  const [depositoStock, setDepositoStock] = useState(ubicacionDefault);
   const [observaciones, setObservaciones] = useState('');
 
   // Campos específicos para Teléfonos
@@ -295,8 +300,10 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
     return '';
   };
 
+  
   const handleSubmitIndividual = async (e) => {
     e.preventDefault();
+    const ubicacionFinal = (usaAlmacen && estado === 'En Stock') ? (depositoStock.trim() || ubicacionDefault) : null;
     const serialLimpio = serial.trim();
     setSerialIndividualError(false);
 
@@ -358,7 +365,8 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
 
   const handleSubmitLote = async (e) => {
     e.preventDefault();
-
+    const ubicacionFinal = (usaAlmacen && estado === 'En Stock') ? (depositoStock.trim() || ubicacionDefault) : null;
+    
     const { indicesErrores, mensajeError } = validarDuplicados(loteItems);
 
     if (indicesErrores.length > 0) {
@@ -369,7 +377,6 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
 
     const info = window.getTipoActivoInfo ? window.getTipoActivoInfo(tipo) : null;
     const prefijoCod = info ? info.prefijo : 'EQ';
-    const ubicacionFinal = estado === 'En Stock' ? depositoStock : null;
 
     const payload = loteItems.map((item, idx) => {
       const baseCount = hardwareList.filter(h => h.tipo === tipo).length + 1 + idx;
@@ -712,7 +719,7 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
             )}
 
             {/* ESTADO Y SELECCIÓN DE DEPÓSITO DE STOCK */}
-            <div className={`grid ${estado === 'En Stock' ? 'grid-cols-2' : 'grid-cols-1'} gap-4`}>
+            <div className={`grid ${(usaAlmacen && estado === 'En Stock') ? 'grid-cols-2' : 'grid-cols-1'} gap-4`}>
               <div>
                 <label className="block text-slate-400 font-bold mb-1">Estado del Activo:</label>
                 <select
@@ -726,25 +733,25 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
                   }}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-400 font-semibold"
                 >
-                  <option value="En Stock">En Stock (Almacén / Sin asignar)</option>
-                  <option value="Asignado">Asignado (A un usuario)</option>
+                  <option value="Asignado">Asignado (En uso / Puesto / Usuario)</option>
+                  {usaAlmacen && <option value="En Stock">En Stock (Almacén / Sin asignar)</option>}
+                  {!usaAlmacen && <option value="En Stock">Disponible / Sin asignar</option>}
                   <option value="En Mantenimiento">En Mantenimiento / Taller</option>
                 </select>
               </div>
 
-              {estado === 'En Stock' && (
+              {usaAlmacen && estado === 'En Stock' && (
                 <div>
                   <label className="block text-sky-400 font-bold mb-1">
                     <i className="fa-solid fa-warehouse mr-1.5"></i>Ubicación / Depósito Stock:
                   </label>
-                  <select
+                  <input
+                    type="text"
                     value={depositoStock}
                     onChange={e => setDepositoStock(e.target.value)}
+                    placeholder="Ej: Almacén Principal, Oficina IT..."
                     className="w-full bg-slate-950 border border-sky-500/40 rounded-xl px-3 py-2 text-sky-300 focus:outline-none focus:border-sky-400 font-semibold"
-                  >
-                    <option value="Depósito Principal (Piso 4)">📦 Depósito Principal (Piso 4)</option>
-                    <option value="Tecnología (Piso 3)">🔧 Tecnología (Piso 3)</option>
-                  </select>
+                  />
                 </div>
               )}
             </div>
@@ -917,52 +924,51 @@ window.ModalNuevoActivo = function ModalNuevoActivo({
         {/* MODO LOTE / MASIVO */}
         {mode === 'lote' && (
           <form onSubmit={handleSubmitLote} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-            <div className={`grid ${estado === 'En Stock' ? 'grid-cols-3' : 'grid-cols-2'} gap-4`}>
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Tipo de Activo en Lote:</label>
-                <select
-                  value={tipo}
-                  onChange={e => {
-                    setTipo(e.target.value);
-                    setLoteItems([{}, {}]);
-                    setSerialesConError([]);
-                  }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-sky-400 font-semibold"
-                >
-                  {listaTiposConfig.map(item => (
-                    <option key={item.id} value={item.nombre}>
-                      {item.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className={`grid ${(usaAlmacen && estado === 'En Stock') ? 'grid-cols-3' : 'grid-cols-2'} gap-4`}>
+           <div>
+             <label className="block text-slate-400 font-bold mb-1">Tipo de Activo en Lote:</label>
+             <select
+               value={tipo}
+               onChange={e => {
+                 setTipo(e.target.value);
+                 setLoteItems([{}, {}]);
+                 setSerialesConError([]);
+               }}
+               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-sky-400 font-semibold"
+             >
+               {listaTiposConfig.map(item => (
+                 <option key={item.id} value={item.nombre}>
+                   {item.nombre}
+                 </option>
+               ))}
+             </select>
+           </div>
 
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Estado de Ingreso:</label>
-                <select
-                  value={estado}
-                  onChange={e => setEstado(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-sky-400 font-semibold"
-                >
-                  <option value="En Stock">En Stock</option>
-                  <option value="En Mantenimiento">En Mantenimiento</option>
-                </select>
-              </div>
+           <div>
+             <label className="block text-slate-400 font-bold mb-1">Estado de Ingreso:</label>
+             <select
+               value={estado}
+               onChange={e => setEstado(e.target.value)}
+               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:border-sky-400 font-semibold"
+             >
+               <option value="En Stock">{usaAlmacen ? 'En Stock (Almacén)' : 'Disponible / Sin asignar'}</option>
+               <option value="En Mantenimiento">En Mantenimiento</option>
+             </select>
+           </div>
 
-              {estado === 'En Stock' && (
-                <div>
-                  <label className="block text-sky-400 font-bold mb-1">Depósito Lote:</label>
-                  <select
-                    value={depositoStock}
-                    onChange={e => setDepositoStock(e.target.value)}
-                    className="w-full bg-slate-950 border border-sky-500/40 rounded-xl px-3 py-2 text-sky-300 focus:outline-none focus:border-sky-400 font-semibold"
-                  >
-                    <option value="Depósito Principal (Piso 4)">Piso 4 (Principal)</option>
-                    <option value="Taller Tecnología (Piso 3)">Piso 3 (Tecnología)</option>
-                  </select>
-                </div>
-              )}
-            </div>
+           {usaAlmacen && estado === 'En Stock' && (
+             <div>
+               <label className="block text-sky-400 font-bold mb-1">Depósito Lote:</label>
+               <input
+                 type="text"
+                 value={depositoStock}
+                 onChange={e => setDepositoStock(e.target.value)}
+                 placeholder="Ej: Almacén Principal"
+                 className="w-full bg-slate-950 border border-sky-500/40 rounded-xl px-3 py-2 text-sky-300 focus:outline-none focus:border-sky-400 font-semibold"
+               />
+             </div>
+           )}
+         </div>
 
             {/* BOTÓN SUPERIOR PEGAR DESDE EXCEL */}
             <div className="p-3 bg-slate-950/80 rounded-2xl border border-sky-500/30 flex items-center justify-between gap-3">

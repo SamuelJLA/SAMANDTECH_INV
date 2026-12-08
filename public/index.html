@@ -28,29 +28,49 @@
   <!-- Lector de Códigos QR y de Barras -->
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 
-  <!-- Socket.io Cliente + Inicialización Global (Compatible Local y Vercel) -->
   <script>
-    (function () {
-      const esLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-
-      // Mock seguro para que ningún componente falle en Vercel si llama a window.socket
-      window.socket = { on: function () {}, emit: function () {} };
-
-      if (!esLocal) return;
-
-      const script = document.createElement('script');
-      script.src = '/socket.io/socket.io.js';
-      script.onload = function () {
-        if (typeof io !== 'undefined') {
-          window.socket = io();
-          window.socket.on('INVENTARIO_ACTUALIZADO', function (data) {
-            window.dispatchEvent(new CustomEvent('inventario_actualizado_event', { detail: data }));
-          });
+  (function () {
+    function obtenerTokenJWT() {
+      const clavesDirectas = ['token', 'samandtech_token', 'itam_token', 'jwt', 'auth_token', 'access_token'];
+      for (const k of clavesDirectas) {
+        const val = localStorage.getItem(k);
+        if (val && val.startsWith('eyJ')) return val;
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const val = localStorage.getItem(localStorage.key(i));
+        if (!val) continue;
+        if (val.startsWith('eyJ')) return val;
+        if (val.startsWith('{')) {
+          try {
+            const obj = JSON.parse(val);
+            if (obj.token && String(obj.token).startsWith('eyJ')) return obj.token;
+            if (obj.access_token && String(obj.access_token).startsWith('eyJ')) return obj.access_token;
+          } catch (e) {}
         }
-      };
-      document.head.appendChild(script);
-    })();
-  </script>
+      }
+      return null;
+    }
+
+    const originalFetch = window.fetch;
+    window.fetch = function (resource, config = {}) {
+      const url = typeof resource === 'string' ? resource : resource.url;
+      if (url && url.includes('/api/')) {
+        const token = obtenerTokenJWT();
+        const companyId = localStorage.getItem('company_id');
+        const headers = new Headers(config.headers || {});
+
+        if (token && !headers.has('Authorization')) {
+          headers.set('Authorization', `Bearer ${token}`);
+        }
+        if (companyId && !headers.has('x-company-id')) {
+          headers.set('x-company-id', companyId);
+        }
+        config = { ...config, headers };
+      }
+      return originalFetch(resource, config);
+    };
+  })();
+</script>
 </head>
 <body class="bg-slate-950 text-slate-100 transition-colors duration-300">
 

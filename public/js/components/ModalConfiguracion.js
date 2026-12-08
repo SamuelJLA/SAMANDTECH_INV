@@ -1,6 +1,6 @@
 const { useState, useEffect } = window.React;
 
-function ModalConfiguracion({ onClose, currentUser, setCurrentUser, pedirConfirmacion, showToast }) {
+function ModalConfiguracion({ onClose, currentUser, setCurrentUser, empresaConfig, setEmpresaConfig, pedirConfirmacion, showToast }) {
   const [activeTabConfig, setActiveTabConfig] = useState('seguridad');
 
   // Bitácora de Inventario
@@ -494,6 +494,74 @@ function ModalConfiguracion({ onClose, currentUser, setCurrentUser, pedirConfirm
                   <i className="fa-solid fa-address-card text-emerald-400"></i>
                   <span>Información de tu Usuario</span>
                 </h4>
+
+                {currentUser?.rol === 'ADMIN' && (
+                  <div className="bg-slate-950/60 p-5 rounded-2xl border border-slate-800 space-y-4">
+                    <h4 className="font-bold text-slate-200 uppercase tracking-wider text-[11px] flex items-center gap-2">
+                      <i className="fa-solid fa-sliders text-emerald-400"></i>
+                      <span>Módulos Opcionales de la Empresa</span>
+                    </h4>
+
+                    <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4">
+                      <div>
+                        <h5 className="text-xs font-bold text-slate-100 flex items-center gap-2">
+                          <i className="fa-solid fa-warehouse text-emerald-400"></i>
+                          <span>Módulo de Stock, Almacén y Depósitos</span>
+                        </h5>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Habilita la pestaña de Stock/Consumibles y la asignación de ubicación de depósito al registrar activos nuevos.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nuevoEstado = !empresaConfig?.usar_almacen;
+                          const token = localStorage.getItem('itam_token');
+                          try {
+                            const res = await fetch('/api/configuracion', {
+                              method: 'PUT',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                              },
+                              body: JSON.stringify({
+                                ...empresaConfig,
+                                usar_almacen: nuevoEstado
+                              })
+                            });
+                            const data = await res.json();
+                            if (res.ok) {
+                              if (setEmpresaConfig) {
+                                setEmpresaConfig(prev => ({ ...prev, usar_almacen: nuevoEstado }));
+                              }
+                              if (showToast) {
+                                showToast(
+                                  'Configuración guardada',
+                                  nuevoEstado ? 'Módulo de Stock y Depósitos activado.' : 'Módulo de Stock y Depósitos ocultado.',
+                                  'success'
+                                );
+                              }
+                            } else if (showToast) {
+                              showToast('Error', data.error || 'No se pudo actualizar la configuración', 'error');
+                            }
+                          } catch (e) {
+                            if (showToast) showToast('Error', 'Error de conexión al servidor', 'error');
+                          }
+                        }}
+                        className={`w-12 h-6 rounded-full transition-colors p-1 cursor-pointer shrink-0 ${
+                          empresaConfig?.usar_almacen ? 'bg-emerald-500' : 'bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                            empresaConfig?.usar_almacen ? 'translate-x-6' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>

@@ -222,6 +222,7 @@ app.get('/api/companies', async (req, res) => {
   }
 });
 
+// En GET /api/configuracion
 app.get('/api/configuracion', async (req, res) => {
   try {
     if (!req.currentCompanyId) {
@@ -231,6 +232,7 @@ app.get('/api/configuracion', async (req, res) => {
         direccion: 'Caracas, Venezuela',
         logo_url: '',
         plano_svg: '',
+        usar_almacen: false,
         ubicacion_stock_default: 'Almacén Principal'
       });
     }
@@ -245,25 +247,30 @@ app.get('/api/configuracion', async (req, res) => {
       direccion: comp?.address || '',
       logo_url: '',
       plano_svg: mapCfg?.image_url || '',
-      ubicacion_stock_default: 'Almacén Principal'
+      usar_almacen: Boolean(comp?.usar_almacen),
+      ubicacion_stock_default: comp?.ubicacion_stock_default || 'Almacén Principal'
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// En PUT /api/configuracion
 app.put('/api/configuracion', requerirPermisoEscritura, async (req, res) => {
   try {
-    const { razon_social, rif, direccion, plano_svg } = req.body;
+    const { razon_social, rif, direccion, plano_svg, usar_almacen, ubicacion_stock_default } = req.body;
     if (!req.currentCompanyId) {
       return res.status(400).json({ error: 'Selecciona primero una empresa cliente para guardar su configuración.' });
     }
 
-    await supabase.from('companies').update({
-      name: razon_social,
-      rif,
-      address: direccion
-    }).eq('id', req.currentCompanyId);
+    const updateFields = {};
+    if (razon_social !== undefined) updateFields.name = razon_social;
+    if (rif !== undefined) updateFields.rif = rif;
+    if (direccion !== undefined) updateFields.address = direccion;
+    if (usar_almacen !== undefined) updateFields.usar_almacen = Boolean(usar_almacen);
+    if (ubicacion_stock_default !== undefined) updateFields.ubicacion_stock_default = ubicacion_stock_default || 'Almacén Principal';
+
+    await supabase.from('companies').update(updateFields).eq('id', req.currentCompanyId);
 
     if (plano_svg) {
       const { data: existingMap } = await supabase.from('maps_config').select('id').eq('company_id', req.currentCompanyId).limit(1).maybeSingle();
@@ -1050,7 +1057,7 @@ app.post('/api/hardware', requerirPermisoEscritura, async (req, res) => {
     let {
       codigo_activo, tipo, marca, modelo, serial, hostname,
       ip_address, mac_address, especificaciones, observaciones, estado,
-      puesto_id, usuario_id, departamento_id, cpu, ram, disco
+      ubicacion, puesto_id, usuario_id, departamento_id, cpu, ram, disco
     } = req.body;
 
     if (tipo === 'Líneas' || tipo === 'Línea') {
@@ -1083,6 +1090,7 @@ app.post('/api/hardware', requerirPermisoEscritura, async (req, res) => {
       specs: { especificaciones: especificaciones || '', cpu, ram, disco },
       notes: observaciones || null,
       status: estado || 'En Stock',
+      ubicacion: ubicacion || null,
       puesto_id: puesto_id || null,
       assigned_user_id: usuario_id || null,
       department_id: departamento_id || null,

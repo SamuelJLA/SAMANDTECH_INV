@@ -105,6 +105,7 @@ const ModalPapeleraRetencion = window.ModalPapeleraRetencion;
 const ModalConfiguracion = window.ModalConfiguracion;
 
 const fetchJson = async (url, options = {}) => {
+  const token = localStorage.getItem('itam_token');
   const userStr = localStorage.getItem('itam_user');
   let user = null;
   try {
@@ -115,6 +116,7 @@ const fetchJson = async (url, options = {}) => {
   
   const headers = {
     'Content-Type': 'application/json',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...(options.headers || {})
   };
   
@@ -190,9 +192,12 @@ window.ToastContainer = function ToastContainer({ toasts }) {
 
 function App() {
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('itam_user');
-    const token = localStorage.getItem('itam_token');
-    return (saved && token) ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('itam_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
   });
 
   // Modo móvil / escáner rápido QR vs Inventario completo
@@ -204,9 +209,11 @@ function App() {
   });
 
   const [empresaConfig, setEmpresaConfig] = useState({
-    razon_social: 'Gestión de Activos IT',
-    plano_svg: 'plano_base.svg'
-  });
+  razon_social: 'Gestión de Activos IT',
+  plano_svg: 'plano_base.svg',
+  usar_almacen: false,
+  ubicacion_stock_default: 'Almacén Principal'
+});
 
   const [disponibilidadDepto, setDisponibilidadDepto] = useState([]);
   const [editingInsumo, setEditingInsumo] = useState(null);
@@ -257,6 +264,12 @@ function App() {
         .catch(() => { /* Sin plano personalizado cargado aún */ });
     }
   }, [currentUser?.id]);
+
+  useEffect(() => {
+  if (!empresaConfig.usar_almacen && currentTab === 'consumibles') {
+    setCurrentTab('dashboard');
+  }
+}, [empresaConfig.usar_almacen, currentTab]);
 
   // ACTUALIZACIÓN MULTI-USUARIO EN TIEMPO REAL
   useEffect(() => {
@@ -574,7 +587,7 @@ function App() {
               </button>
             )}
 
-            {tienePermisoModulo(currentUser, 'consumibles') && (
+            {empresaConfig.usar_almacen && tienePermisoModulo(currentUser, 'consumibles') && (
               <button onClick={() => setCurrentTab('consumibles')} className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition ${currentTab === 'consumibles' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}`}>
                 <div className="flex items-center gap-3">
                   <i className="fa-solid fa-warehouse w-5 text-center"></i>
@@ -864,7 +877,7 @@ function App() {
             <>
               {currentTab === 'dashboard' && (
                 <div className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 ${empresaConfig.usar_almacen ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
                     <div onClick={() => setExpandedCard(expandedCard === 'equipos' ? null : 'equipos')} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 cursor-pointer hover:border-emerald-500/40 transition">
                       <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                         <span>Total Activos</span>
@@ -882,15 +895,17 @@ function App() {
                       <div className="text-3xl font-extrabold text-slate-100">{metrics.puestosLibres}</div>
                       <div className="text-xs text-sky-400 mt-2">Ver disponibilidad por área</div>
                     </div>
-
-                    <div onClick={() => setExpandedCard(expandedCard === 'insumos' ? null : 'insumos')} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 cursor-pointer hover:border-amber-500/40 transition">
-                      <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                        <span>Alertas Insumos</span>
-                        <i className={`fa-solid ${expandedCard === 'insumos' ? 'fa-chevron-up text-amber-400' : 'fa-chevron-down'}`}></i>
+                    
+                    {empresaConfig.usar_almacen && (
+                      <div onClick={() => setExpandedCard(expandedCard === 'insumos' ? null : 'insumos')} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 cursor-pointer hover:border-amber-500/40 transition">
+                        <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                          <span>Alertas Insumos</span>
+                          <i className={`fa-solid ${expandedCard === 'insumos' ? 'fa-chevron-up text-amber-400' : 'fa-chevron-down'}`}></i>
+                        </div>
+                        <div className="text-3xl font-extrabold text-slate-100">{metrics.insumosBajoStockCount}</div>
+                        <div className="text-xs text-amber-400 mt-2">Ver lista por reabastecer</div>
                       </div>
-                      <div className="text-3xl font-extrabold text-slate-100">{metrics.insumosBajoStockCount}</div>
-                      <div className="text-xs text-amber-400 mt-2">Ver lista por reabastecer</div>
-                    </div>
+                    )}
 
                     <div onClick={() => setExpandedCard(expandedCard === 'mantenimiento' ? null : 'mantenimiento')} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 cursor-pointer hover:border-rose-500/40 transition">
                       <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
@@ -901,7 +916,6 @@ function App() {
                       <div className="text-xs text-rose-400 mt-2">Equipos en revisión técnica</div>
                     </div>
                   </div>
-
                   {expandedCard === 'equipos' && (
                     <div className="p-5 rounded-2xl bg-slate-900 border border-emerald-500/30">
                       <h4 className="font-bold text-emerald-400 text-sm mb-3"><i className="fa-solid fa-list-check mr-2"></i>Desglose Total de Equipos</h4>
@@ -971,7 +985,7 @@ function App() {
                     </div>
                   )}
 
-                  {expandedCard === 'insumos' && (
+                  {empresaConfig.usar_almacen && expandedCard === 'insumos' && (
                     <div className="p-5 rounded-2xl bg-slate-900 border border-amber-500/30">
                       <h4 className="font-bold text-amber-400 text-sm mb-3"><i className="fa-solid fa-triangle-exclamation mr-2"></i>Insumos con Stock Crítico</h4>
                       <div className="space-y-2 text-xs">
@@ -1123,6 +1137,7 @@ function App() {
           croquisPuestos={croquisPuestos}
           departamentosList={departamentosList}
           svgContent={svgContent}
+          empresaConfig={empresaConfig}
           loadAllData={loadAllData}
         />
       )}
@@ -1132,6 +1147,8 @@ function App() {
           onClose={() => setIsConfigModalOpen(false)}
           currentUser={currentUser}
           setCurrentUser={setCurrentUser}
+          empresaConfig={empresaConfig}
+          setEmpresaConfig={setEmpresaConfig}
           pedirConfirmacion={pedirConfirmacion}
           showToast={showToast}
         />
@@ -1148,6 +1165,14 @@ function App() {
           consumiblesList={consumiblesList}
           loadAllData={loadAllData}
           pedirConfirmacion={pedirConfirmacion}
+        />
+      )}
+
+      {editingInsumo && ModalEditarInsumo && (
+        <ModalEditarInsumo
+          insumo={editingInsumo}
+          onClose={() => setEditingInsumo(null)}
+          loadAllData={loadAllData}
         />
       )}
 
